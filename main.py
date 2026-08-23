@@ -1,23 +1,32 @@
-import os
-from google import genai
+import typer
+from app.analyzer import analyze_errors
 from app.parser import extract_errors
 
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+app = typer.Typer(help="Log Analyzer CLI - Diagnóstico de incidentes com IA")
 
-error_list = extract_errors("app.log")
-errors = "".join(error_list)
+@app.command()
+def analyze(log_file: str=typer.Argument(..., help="Caminho do arquivo de log a ser analisado")):
+    typer.echo(f"Lendo o arquivo de log: {log_file}...")
 
-prompt = f"""
-Você é um especialista em SRE e infraestrutura. 
-Análise o seguinte trecho de log de erro e responda em formato direto:
-1. Causa raiz do problema.
-2. Gravidade (Baixa, Média, Alta).
-3. Ação recomendada para correção.
+    try:
 
-Log:
-{errors}
-"""
+        error_list = extract_errors(log_file)
+        errors = "".join(error_list)
 
-response = client.models.generate_content(model="gemini-3.6-flash", contents=prompt,)
+        if not errors.strip():
+            typer.echo("Nenhum erro encontrado no log.")
+            return
 
-print(response.text)
+        typer.echo("Enviado trechos de erro para a LLM...")
+        report = analyze_errors(errors)
+
+        print("=-" * 20)
+        print("RELATÓRIO DE INCIDENTE")
+        print("=-" * 20)
+        print(report)
+
+    except Exception as e:
+        typer.echo(f"Erro ao processar: {e}", err=True)
+
+if __name__ == "__main__":
+    app()
